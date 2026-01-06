@@ -1,0 +1,26 @@
+{
+  "splash": "acknowledged",
+  "authorized": true,
+  "tokens": {
+    "access_token": "dev-token",
+    "refresh_token": "dev-refresh",
+    "id_token": "dev-id-token",
+    "token_type": "Bearer",
+    "expires_in": 1800,
+    "scope": "openid profile"
+  },
+  "user_data": {
+    "sub": "dev-user-subject",
+    "name": "Dev User",
+    "first_name": "Dev",
+    "last_name": "User",
+    "preferred_username": "dev.user@example.com",
+    "userid": "dev.user"
+  },
+  "temperature": 0.7,
+  "reasoning_effort": "medium",
+  "verbosity": "medium",
+  "deployment": "azure-gpt4.1",
+  "rag_mode": "use",
+  "search_term": ""
+}
