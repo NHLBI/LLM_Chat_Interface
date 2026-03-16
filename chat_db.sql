@@ -75,7 +75,38 @@ CREATE TABLE `document` (
   KEY `idx_doc_content_sha` (`content_sha256`),
   KEY `idx_doc_file_sha` (`file_sha256`),
   CONSTRAINT `fk_exchange_chat_docs` FOREIGN KEY (`chat_id`) REFERENCES `chat` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=54717 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=54880 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `document_bak`
+--
+
+DROP TABLE IF EXISTS `document_bak`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `document_bak` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `chat_id` varchar(32) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `file_sha256` char(64) DEFAULT NULL,
+  `content_sha256` char(64) DEFAULT NULL,
+  `version` int(11) NOT NULL DEFAULT 1,
+  `type` varchar(124) DEFAULT NULL,
+  `content` longtext NOT NULL,
+  `document_token_length` int(11) NOT NULL DEFAULT 0,
+  `full_text_available` tinyint(1) NOT NULL DEFAULT 0,
+  `source` varchar(24) DEFAULT NULL,
+  `deleted` tinyint(1) DEFAULT 0,
+  `timestamp` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `exchange_id` int(11) DEFAULT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  KEY `fk_exchange_chat_docs` (`chat_id`),
+  KEY `idx_doc_chat_deleted` (`chat_id`,`deleted`),
+  KEY `idx_doc_content_sha` (`content_sha256`),
+  KEY `idx_doc_file_sha` (`file_sha256`)
+) ENGINE=InnoDB AUTO_INCREMENT=66385 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -107,7 +138,7 @@ CREATE TABLE `exchange` (
   PRIMARY KEY (`id`),
   KEY `fk_exchange_chat` (`chat_id`),
   CONSTRAINT `fk_exchange_chat` FOREIGN KEY (`chat_id`) REFERENCES `chat` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=100306 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=100563 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -125,7 +156,28 @@ CREATE TABLE `exchange_document` (
   PRIMARY KEY (`id`),
   KEY `exchange_id` (`exchange_id`),
   KEY `document_id` (`document_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5967 DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=6017 DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `exchange_library`
+--
+
+DROP TABLE IF EXISTS `exchange_library`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `exchange_library` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `exchange_id` int(11) NOT NULL,
+  `library_id` int(11) NOT NULL,
+  `was_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_exchange_library` (`exchange_id`,`library_id`),
+  KEY `idx_exchange_library_exchange` (`exchange_id`),
+  KEY `idx_exchange_library_library` (`library_id`),
+  CONSTRAINT `fk_exchange_library_exchange` FOREIGN KEY (`exchange_id`) REFERENCES `exchange` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_exchange_library_library` FOREIGN KEY (`library_id`) REFERENCES `library` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=107 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -139,7 +191,7 @@ CREATE TABLE `library` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL,
   `description` text DEFAULT NULL,
-  `type` varchar(124) DEFAULT NULL,
+  `prompt` text DEFAULT NULL,
   `content` longtext NOT NULL,
   `library_token_length` int(11) NOT NULL DEFAULT 0,
   `full_text_available` tinyint(1) NOT NULL DEFAULT 0,
@@ -147,13 +199,14 @@ CREATE TABLE `library` (
   `deleted` tinyint(1) NOT NULL DEFAULT 0,
   `enabled` tinyint(1) NOT NULL DEFAULT 1,
   `ready` tinyint(1) NOT NULL DEFAULT 0,
+  `sort_order` int(8) NOT NULL DEFAULT 0,
   `created_by` varchar(255) DEFAULT NULL,
   `timestamp` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `date_created` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_library_deleted_enabled` (`deleted`,`enabled`),
   KEY `idx_library_ready` (`ready`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -175,28 +228,7 @@ CREATE TABLE `library_chat` (
   KEY `idx_library_chat_library` (`library_id`),
   CONSTRAINT `fk_library_chat_chat` FOREIGN KEY (`chat_id`) REFERENCES `chat` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_library_chat_library` FOREIGN KEY (`library_id`) REFERENCES `library` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Table structure for table `exchange_library`
---
-
-DROP TABLE IF EXISTS `exchange_library`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
-CREATE TABLE `exchange_library` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `exchange_id` int(11) NOT NULL,
-  `library_id` int(11) NOT NULL,
-  `was_enabled` tinyint(1) NOT NULL DEFAULT 1,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_exchange_library` (`exchange_id`,`library_id`),
-  KEY `idx_exchange_library_exchange` (`exchange_id`),
-  KEY `idx_exchange_library_library` (`library_id`),
-  CONSTRAINT `fk_exchange_library_exchange` FOREIGN KEY (`exchange_id`) REFERENCES `exchange` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_exchange_library_library` FOREIGN KEY (`library_id`) REFERENCES `library` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=63 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -227,7 +259,32 @@ CREATE TABLE `rag_index` (
   KEY `idx_rag_index_user_chat` (`user`,`chat_id`),
   KEY `idx_rag_index_sha` (`content_sha256`),
   CONSTRAINT `fk_rag_index_document` FOREIGN KEY (`document_id`) REFERENCES `document` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=421 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=433 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `rag_library_index`
+--
+
+DROP TABLE IF EXISTS `rag_library_index`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `rag_library_index` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `library_id` int(11) NOT NULL,
+  `content_sha256` char(64) DEFAULT NULL,
+  `embedding_model` varchar(64) NOT NULL,
+  `vector_backend` varchar(32) NOT NULL DEFAULT 'qdrant',
+  `collection` varchar(64) NOT NULL DEFAULT 'nhlbi',
+  `chunk_count` int(11) NOT NULL DEFAULT 0,
+  `ready` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_library_model_sha` (`library_id`,`embedding_model`,`content_sha256`),
+  KEY `idx_rag_library_ready` (`ready`),
+  CONSTRAINT `fk_rag_library_library` FOREIGN KEY (`library_id`) REFERENCES `library` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -252,7 +309,7 @@ CREATE TABLE `rag_usage_log` (
   KEY `idx_rag_usage_chat` (`chat_id`),
   KEY `idx_rag_usage_user` (`user`),
   CONSTRAINT `fk_rag_usage_exchange` FOREIGN KEY (`exchange_id`) REFERENCES `exchange` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=142 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=193 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -274,7 +331,7 @@ CREATE TABLE `workflow` (
   `timestamp` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `date_created` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -289,7 +346,7 @@ CREATE TABLE `workflow_config` (
   `config_label` varchar(48) DEFAULT NULL,
   `description` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -306,7 +363,7 @@ CREATE TABLE `workflow_config_join` (
   PRIMARY KEY (`id`),
   KEY `workflow_id` (`workflow_id`),
   KEY `workflow_config_id` (`workflow_config_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=30 DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -324,7 +381,7 @@ CREATE TABLE `workflow_exchange` (
   UNIQUE KEY `exchange_id` (`exchange_id`),
   KEY `workflow_id` (`workflow_id`),
   CONSTRAINT `fk_workflow_exchange` FOREIGN KEY (`exchange_id`) REFERENCES `exchange` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=184 DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=205 DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
@@ -336,4 +393,4 @@ CREATE TABLE `workflow_exchange` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2025-12-18 10:29:54
+-- Dump completed on 2026-03-16 14:45:57
