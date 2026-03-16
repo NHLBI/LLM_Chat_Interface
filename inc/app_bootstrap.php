@@ -101,6 +101,7 @@ class AppBootstrap
 
     private function renderSplash(): void
     {
+        $config = $this->config; // this is essential - don't move it!!
         $splashConfig = (empty($this->config['app'])) ? [] : $this->config['app'];
         require_once __DIR__ . '/../splash.php';
         exit;

@@ -51,6 +51,48 @@ if (typeof window.extractDocumentMetadataFromElement !== 'function') {
     };
 }
 
+if (typeof window.extractLibraryMetadataFromElement !== 'function') {
+    window.extractLibraryMetadataFromElement = function (element) {
+        if (!element) {
+            return null;
+        }
+        var $el = (window.jQuery && element instanceof window.jQuery) ? element : $(element);
+        if (!$el || !$el.length) {
+            return null;
+        }
+        var idAttr = $el.attr('data-library-id');
+        var libraryId = parseInt(idAttr || '0', 10);
+        if (!Number.isFinite(libraryId) || libraryId <= 0) {
+            return null;
+        }
+
+        var enabledAttr = $el.attr('data-library-enabled');
+        var enabled = !(enabledAttr === '0' || enabledAttr === 'false');
+        var readyAttr = $el.attr('data-library-ready');
+        var ready = readyAttr === '1' || readyAttr === 'true';
+        var tokenAttr = $el.attr('data-library-tokens');
+        var tokens = parseInt(tokenAttr || '0', 10);
+        if (!Number.isFinite(tokens)) {
+            tokens = 0;
+        }
+
+        var name = $el.attr('data-library-name') || $el.find('.library-title').text().trim();
+        return {
+            attachment_kind: 'library',
+            library_id: libraryId,
+            document_name: name,
+            document_type: $el.attr('data-library-type') || '',
+            document_source: 'library',
+            source: 'library',
+            document_ready: ready ? 1 : 0,
+            document_token_length: tokens,
+            document_deleted: 0,
+            enabled: enabled,
+            was_enabled: enabled
+        };
+    };
+}
+
 function prettyTokens(n) {
     // If Intl.NumberFormat with compact notation is supported
     if (Intl && Intl.NumberFormat) {
@@ -132,6 +174,43 @@ function fetchAndUpdateChatTitles(searchString, clearSearch) {
                 alert(message);
             }
             });
+    }
+
+    function fetchLibraryExcerpt($trigger) {
+        if (!$trigger || $trigger.length === 0) {
+            return;
+        }
+        const libraryId = $trigger.data('library-id');
+        if (!libraryId) {
+            return;
+        }
+
+        $trigger.addClass('document-title-loading');
+        $.ajax({
+            url: 'library_excerpt.php',
+            method: 'GET',
+            dataType: 'json',
+            data: { library_id: libraryId, chat_id: chatId },
+            success: function (response) {
+                $trigger.removeClass('document-title-loading');
+                if (!response || response.ok !== true || !response.document) {
+                    alert('Unable to load the library preview at this time.');
+                    return;
+                }
+                if (typeof window.showDocumentExcerptModal === 'function') {
+                    window._documentExcerptReturnFocus = $trigger.get(0);
+                    window.showDocumentExcerptModal(response.document);
+                }
+            },
+            error: function (xhr) {
+                $trigger.removeClass('document-title-loading');
+                let message = 'Unable to load the library preview.';
+                if (xhr && xhr.responseJSON && xhr.responseJSON.message) {
+                    message = xhr.responseJSON.message;
+                }
+                alert(message);
+            }
+        });
     }
 
     function fetchImagePreview($trigger, docId, chatId, fallbackMeta) {
@@ -402,6 +481,8 @@ function fetchAndUpdateChatTitles(searchString, clearSearch) {
                 // Now docEntries is an array of [ [docKey, docTitle], ... ] for valid docs only
                 window.chatDocumentsByChatId = window.chatDocumentsByChatId || {};
                 window.chatDocumentsByChatId[chat.id] = {};
+                window.chatLibrariesByChatId = window.chatLibrariesByChatId || {};
+                window.chatLibrariesByChatId[chat.id] = {};
 
                 if (deployment != 'azure-dall-e-3' && docEntries.length > 0) {
                     const totalDocs = docEntries.length;
@@ -731,6 +812,162 @@ function fetchAndUpdateChatTitles(searchString, clearSearch) {
 
                 }
 
+                const libraryEntries = (chat.library)
+                    ? Object.entries(chat.library).filter(([key, value]) => value && value !== 'null')
+                    : [];
+
+                if (deployment != 'azure-dall-e-3' && libraryEntries.length > 0) {
+                    const libraryMapForChat = {};
+                    const totalLibraries = libraryEntries.length;
+
+                    const libraryHeadingSpan = $('<span>', {
+                        class: 'document-heading',
+                        text: 'Libraries',
+                        css: { whiteSpace: 'nowrap' }
+                    }).attr('title', `${totalLibraries} librar${totalLibraries === 1 ? 'y' : 'ies'}`);
+
+                    const libraryHeadingRow = $('<div>', {
+                        class: 'heading-row',
+                        css: { display: 'flex', alignItems: 'center', flexWrap: 'nowrap' }
+                    }).append(
+                        $('<label>', {
+                            class: 'paperclip-icon',
+                            css: { cursor: 'pointer', marginRight: '10px', marginLeft: '10px' },
+                            onclick: 'openLibraryModal()'
+                        }).append(
+                            $('<img>', {
+                                src: 'images/library.white.svg',
+                                alt: 'Select Library',
+                                title: 'Select from available shared libraries',
+                                css: { height: '20px' }
+                            })
+                        ),
+                        libraryHeadingSpan
+                    );
+
+                    const libraryHeadingContainer = $('<div>', {
+                        class: 'document-heading-container',
+                        css: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginTop: docList ? '6px' : '0px' }
+                    }).append(libraryHeadingRow);
+
+                    let libraryList = docList;
+                    if (!libraryList) {
+                        libraryList = $('<ol>', {
+                            class: 'document-list',
+                            id: `doclist-${chat.id}`,
+                            style: `margin-left: 20px; display: ${isCurrentChat ? 'block' : 'none'};`
+                        });
+                        docList = libraryList;
+                    }
+                    libraryList.append(libraryHeadingContainer);
+
+                    let libraryItemNum = 1;
+                    libraryEntries.forEach(([libKey, libData]) => {
+                        const libraryId = parseInt(libKey, 10);
+                        if (!Number.isFinite(libraryId) || libraryId <= 0) {
+                            return;
+                        }
+                        const libName = libData.name || (`Library ${libraryId}`);
+                        const libType = libData.type || '';
+                        const libReady = libData.ready === true || libData.ready === 1 || libData.ready === '1';
+                        const libTokensRaw = libData.token_length ?? libData.document_token_length;
+                        const libTokens = Number.isFinite(libTokensRaw) ? libTokensRaw : parseInt(libTokensRaw, 10);
+                        const libEnabled = !(libData.enabled === false || libData.enabled === 0 || libData.enabled === '0');
+                        const libTooltipParts = [];
+                        if (libType) libTooltipParts.push(libType);
+                        libTooltipParts.push(libReady ? 'Library ready.' : 'Library processing…');
+                        if (Number.isFinite(libTokens) && libTokens > 0) {
+                            libTooltipParts.push(`≈ ${prettyTokens(libTokens)} tokens`);
+                        }
+                        if (!libEnabled) {
+                            libTooltipParts.push('Disabled for prompts. Click the icon to re-enable.');
+                        }
+                        const libTooltip = libTooltipParts.join('\n').trim();
+
+                        const libItem = $('<li>', {
+                            class: `document-item ${libReady ? 'doc-ready' : 'doc-processing'} library-item`,
+                            title: libTooltip
+                        });
+                        if (!libEnabled) {
+                            libItem.addClass('document-item--disabled');
+                        }
+                        libItem.attr({
+                            'data-library-id': libraryId,
+                            'data-chat-id': chat.id,
+                            'data-library-name': libName,
+                            'data-library-type': libType,
+                            'data-library-ready': libReady ? '1' : '0',
+                            'data-library-enabled': libEnabled ? '1' : '0',
+                            'data-library-tokens': Number.isFinite(libTokens) ? libTokens : '',
+                        });
+
+                        const libTitle = $('<span>', {
+                            class: 'document-title library-title',
+                            html: `${libraryItemNum}. ${libName}${libEnabled ? '' : ' (disabled)'}`,
+                            title: libTooltip
+                        }).attr({
+                            'data-library-id': libraryId,
+                            'data-chat-id': chat.id,
+                            'data-base-prefix': `${libraryItemNum}. `,
+                            'data-base-name': libName,
+                            'data-base-tooltip': libTooltip,
+                            role: 'button',
+                            tabindex: '0',
+                        });
+                        if (!libEnabled) {
+                            libTitle.addClass('document-title--disabled');
+                        }
+                        libTitle.on('click keypress', function (event) {
+                            if (event.type === 'keypress' && event.key !== 'Enter' && event.key !== ' ') {
+                                return;
+                            }
+                            event.preventDefault();
+                            fetchLibraryExcerpt($(this));
+                        });
+
+                        const libToggle = $('<button>', {
+                            type: 'button',
+                            class: 'document-status status-ready ready-icon document-status-toggle library-status-toggle' + (libEnabled ? '' : ' document-status-toggle--disabled'),
+                            role: 'switch',
+                            'aria-checked': libEnabled ? 'true' : 'false',
+                            'aria-label': libEnabled ? 'Disable this library for future prompts' : 'Currently disabled; click to re-enable',
+                            'data-library-id': libraryId,
+                            'data-chat-id': chat.id,
+                            'data-enabled': libEnabled ? 'true' : 'false',
+                            title: libEnabled ? 'Disable this library for future prompts' : 'Currently disabled; click to re-enable'
+                        }).append($('<span>', { class: 'sr-only', text: libEnabled ? 'Enabled' : 'Disabled' }));
+
+                        const libDelete = $('<button>', {
+                            type: 'button',
+                            class: 'delete-document-button delete-library-button',
+                            'data-library-id': libraryId,
+                            'data-chat-id': chat.id,
+                            title: 'Remove this library from the chat',
+                            html: TRASH_SVG
+                        });
+
+                        libItem.append(libTitle, ' ', libToggle, ' ', libDelete);
+                        libraryList.append(libItem);
+
+                        libraryMapForChat[libraryId] = {
+                            attachment_kind: 'library',
+                            library_id: libraryId,
+                            document_name: libName,
+                            document_type: libType,
+                            document_source: 'library',
+                            source: 'library',
+                            document_ready: libReady ? 1 : 0,
+                            document_token_length: Number.isFinite(libTokens) ? libTokens : 0,
+                            document_deleted: 0,
+                            enabled: libEnabled,
+                            was_enabled: libEnabled
+                        };
+                        libraryItemNum += 1;
+                    });
+
+                    window.chatLibrariesByChatId[chat.id] = libraryMapForChat;
+                }
+
                 // Add hover events
                 chatItem.on('mouseenter', function() {
                     $(this).addClass('current-chat');
@@ -852,6 +1089,119 @@ function fetchAndUpdateChatTitles(searchString, clearSearch) {
                     return;
                 }
                 toggleDocumentEnabled(button, docId, chatIdAttr);
+            });
+
+            $('.chat-titles-container').off('click', '.delete-library-button');
+            $('.chat-titles-container').on('click', '.delete-library-button', function (event) {
+                event.preventDefault();
+                const button = $(this);
+                const libraryId = parseInt(button.data('library-id'), 10);
+                const chatIdAttr = button.data('chat-id');
+                if (!libraryId || !chatIdAttr) {
+                    return;
+                }
+                if (!confirm('Remove this library from the chat?')) {
+                    return;
+                }
+                button.prop('disabled', true);
+                fetch('unlink_library.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({
+                        chat_id: chatIdAttr,
+                        library_id: libraryId
+                    })
+                })
+                    .then(function (response) {
+                        if (!response.ok) {
+                            throw new Error('Unable to remove library');
+                        }
+                        return response.json();
+                    })
+                    .then(function () {
+                        fetchAndUpdateChatTitles($('#search-input').val(), false);
+                    })
+                    .catch(function (err) {
+                        console.error('delete library error', err);
+                        alert('Unable to remove this library right now.');
+                    })
+                    .finally(function () {
+                        button.prop('disabled', false);
+                    });
+            });
+
+            $('.chat-titles-container').off('click', '.library-status-toggle');
+            $('.chat-titles-container').on('click', '.library-status-toggle', function (event) {
+                event.preventDefault();
+                const button = $(this);
+                if (button.prop('disabled')) {
+                    return;
+                }
+                const libraryId = parseInt(button.data('library-id'), 10);
+                const chatIdAttr = button.data('chat-id');
+                if (!libraryId || !chatIdAttr) {
+                    return;
+                }
+
+                button.prop('disabled', true).addClass('document-status-toggle--busy');
+                fetch('toggle_library.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({
+                        library_id: libraryId,
+                        chat_id: chatIdAttr
+                    })
+                })
+                    .then(function (response) {
+                        if (!response.ok) {
+                            throw new Error('Unable to toggle library');
+                        }
+                        return response.json();
+                    })
+                    .then(function (result) {
+                        const enabled = !!(result && result.enabled);
+                        const title = enabled ? 'Disable this library for future prompts' : 'Currently disabled; click to re-enable';
+                        button
+                            .toggleClass('document-status-toggle--disabled', !enabled)
+                            .attr('data-enabled', enabled ? 'true' : 'false')
+                            .attr('aria-checked', enabled ? 'true' : 'false')
+                            .attr('aria-label', title)
+                            .attr('title', title);
+                        const sr = button.find('.sr-only').first();
+                        if (sr.length) {
+                            sr.text(enabled ? 'Enabled' : 'Disabled');
+                        }
+                        const item = button.closest('.library-item');
+                        if (item.length) {
+                            item.toggleClass('document-item--disabled', !enabled);
+                            item.attr('data-library-enabled', enabled ? '1' : '0');
+                            const titleEl = item.find('.library-title').first();
+                            if (titleEl.length) {
+                                const baseName = titleEl.data('base-name') || titleEl.text().replace(/^\d+\.\s*/, '').replace(/\s+\(disabled\)$/i, '');
+                                const basePrefix = titleEl.data('base-prefix') || '';
+                                titleEl.text(enabled ? `${basePrefix}${baseName}` : `${basePrefix}${baseName} (disabled)`);
+                                titleEl.toggleClass('document-title--disabled', !enabled);
+                            }
+                        }
+                        if (window.chatLibrariesByChatId && window.chatLibrariesByChatId[chatIdAttr] && window.chatLibrariesByChatId[chatIdAttr][libraryId]) {
+                            window.chatLibrariesByChatId[chatIdAttr][libraryId].enabled = enabled;
+                            window.chatLibrariesByChatId[chatIdAttr][libraryId].was_enabled = enabled;
+                        }
+                        fetchAndUpdateChatTitles($('#search-input').val(), false);
+                    })
+                    .catch(function (err) {
+                        console.error('toggle library error', err);
+                        alert('Unable to update the library state. Please try again.');
+                    })
+                    .finally(function () {
+                        button.prop('disabled', false).removeClass('document-status-toggle--busy');
+                    });
             });
 
         },

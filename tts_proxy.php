@@ -34,21 +34,31 @@ $voice = isset($payload['voice']) && $payload['voice'] !== ''
 $baseUrlConfig = isset($config['tts']['base_url']) ? trim((string)$config['tts']['base_url']) : '';
 $apiKeyConfig = isset($config['tts']['api_key']) ? trim((string)$config['tts']['api_key']) : '';
 
-$baseUrl = $baseUrlConfig !== ''
-    ? $baseUrlConfig
-    : (getenv('TTS_BASE_URL') ?: 'http://[2607:f220:404:1310::1:53]:8088/tts');
+$baseUrlEnv = getenv('TTS_BASE_URL');
+$apiKeyEnv = getenv('TTS_API_KEY');
 
-$apiKey = $apiKeyConfig !== ''
-    ? $apiKeyConfig
-    : (getenv('TTS_API_KEY') ?: 't5Lc8Sptmg5XCExPrzqxHpXvnvJxA75j');
+$baseUrl = $baseUrlConfig !== '' ? $baseUrlConfig : (($baseUrlEnv !== false) ? trim((string)$baseUrlEnv) : '');
+$apiKey = $apiKeyConfig !== '' ? $apiKeyConfig : (($apiKeyEnv !== false) ? trim((string)$apiKeyEnv) : '');
 
-if (!$apiKey) {
+if ($baseUrl === '') {
+    http_response_code(500);
+    echo json_encode(['error' => 'TTS service base URL is not configured.']);
+    error_log('tts_proxy missing base URL: expected [tts].base_url or TTS_BASE_URL');
+    file_put_contents($debugLog, date('c') . " missing base url" . PHP_EOL, FILE_APPEND);
+    exit;
+}
+
+if ($apiKey === '') {
     http_response_code(500);
     echo json_encode(['error' => 'TTS service not configured.']);
-    error_log('tts_proxy missing API key');
+    error_log('tts_proxy missing API key: expected [tts].api_key or TTS_API_KEY');
     file_put_contents($debugLog, date('c') . " missing api key" . PHP_EOL, FILE_APPEND);
     exit;
 }
+
+$baseUrlSource = ($baseUrlConfig !== '') ? 'config' : 'env';
+$apiKeySource = ($apiKeyConfig !== '') ? 'config' : 'env';
+error_log(sprintf('tts_proxy configuration loaded: base_url_source=%s api_key_source=%s', $baseUrlSource, $apiKeySource));
 
 $ch = curl_init($baseUrl);
 curl_setopt_array($ch, [

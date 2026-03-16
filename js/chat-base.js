@@ -379,6 +379,69 @@ function openDocumentExcerpt(docId, trigger) {
     });
 }
 
+function openLibraryExcerpt(libraryId, trigger) {
+    if (!libraryId) {
+        return;
+    }
+
+    var $trigger = null;
+    if (window.jQuery && trigger) {
+        if (trigger instanceof window.jQuery) {
+            $trigger = trigger;
+        } else {
+            $trigger = window.jQuery(trigger);
+        }
+        if ($trigger && !$trigger.length) {
+            $trigger = null;
+        }
+    }
+
+    if ($trigger) {
+        $trigger.addClass('message-attachment--loading');
+        $trigger.attr('aria-busy', 'true');
+    }
+
+    window.jQuery.ajax({
+        url: 'library_excerpt.php',
+        method: 'GET',
+        dataType: 'json',
+        data: {
+            library_id: libraryId,
+            chat_id: (typeof chatId !== 'undefined') ? chatId : ''
+        },
+        success: function (response) {
+            if (!response || response.ok !== true || !response.document) {
+                alert('Unable to load the library preview at this time.');
+                return;
+            }
+
+            if (typeof window.showDocumentExcerptModal === 'function') {
+                var focusTarget = null;
+                if ($trigger && $trigger.length) {
+                    focusTarget = $trigger.get(0);
+                } else if (trigger && trigger.nodeType === 1) {
+                    focusTarget = trigger;
+                }
+                window._documentExcerptReturnFocus = focusTarget;
+                window.showDocumentExcerptModal(response.document);
+            }
+        },
+        error: function (xhr) {
+            var message = 'Unable to load the library preview.';
+            if (xhr && xhr.responseJSON && xhr.responseJSON.message) {
+                message = xhr.responseJSON.message;
+            }
+            alert(message);
+        },
+        complete: function () {
+            if ($trigger) {
+                $trigger.removeClass('message-attachment--loading');
+                $trigger.removeAttr('aria-busy');
+            }
+        }
+    });
+}
+
 function openRagCitationPreview(exchangeId, docId, chunkIndex, trigger) {
     if (!exchangeId || !docId) {
         return;
@@ -474,7 +537,10 @@ function renderMessageAttachments(messageElement, documents) {
     var docMap = (typeof chatId !== 'undefined' && window.chatDocumentsByChatId)
         ? (window.chatDocumentsByChatId[chatId] || null)
         : null;
-    if (docMap) {
+    var libraryMap = (typeof chatId !== 'undefined' && window.chatLibrariesByChatId)
+        ? (window.chatLibrariesByChatId[chatId] || null)
+        : null;
+    if (docMap || libraryMap) {
         normalized = normalized.map(function (doc) {
             if (!doc || typeof doc !== 'object') {
                 return doc;
@@ -482,6 +548,10 @@ function renderMessageAttachments(messageElement, documents) {
             var docId = doc.document_id || doc.id;
             if (docId && docMap[docId]) {
                 return Object.assign({}, docMap[docId], doc);
+            }
+            var libraryId = doc.library_id || null;
+            if (libraryId && libraryMap && libraryMap[libraryId]) {
+                return Object.assign({}, libraryMap[libraryId], doc);
             }
             return doc;
         });
@@ -495,13 +565,15 @@ function renderMessageAttachments(messageElement, documents) {
         }
 
         var docId = doc.document_id || doc.id;
+        var libraryId = doc.library_id || null;
         var docName = doc.document_name || doc.name || 'Document';
         var docType = (doc.document_type || doc.type || '').toLowerCase();
         var docSource = (doc.document_source || doc.source || '').toLowerCase();
+        var isLibrary = doc.attachment_kind === 'library' || docSource === 'library' || !!libraryId;
         var docContent = doc.document_text || doc.document_content || '';
         var docDeleted = doc.document_deleted === 1 || doc.document_deleted === '1';
         var isImage = docType.indexOf('image/') === 0;
-        var isReady = !docDeleted && (isImage || doc.document_ready === true || doc.document_ready === 1 || doc.document_ready === '1' || docSource === 'inline' || docSource === 'paste' || docSource === 'image');
+        var isReady = !docDeleted && (isLibrary || isImage || doc.document_ready === true || doc.document_ready === 1 || doc.document_ready === '1' || docSource === 'inline' || docSource === 'paste' || docSource === 'image');
         var wasEnabled = true;
         if (doc.was_enabled !== undefined && doc.was_enabled !== null) {
             wasEnabled = doc.was_enabled === true || doc.was_enabled === 1 || doc.was_enabled === '1';
@@ -509,7 +581,7 @@ function renderMessageAttachments(messageElement, documents) {
 
         var chipClass = isImage ? 'message-attachment message-attachment--image' : 'message-attachment message-attachment--document';
         var chip = $('<button type="button" class="' + chipClass + '" role="listitem"></button>');
-        var iconPath = resolveDocumentIconPath(docType, docName);
+        var iconPath = isLibrary ? assetPath('images/library.icon.svg') : resolveDocumentIconPath(docType, docName);
 
         var icon = $('<img>', {
           src: iconPath,
@@ -535,6 +607,15 @@ function renderMessageAttachments(messageElement, documents) {
             chip.prop('disabled', true);
             var status = $('<span class="message-attachment__status"></span>').text('Processing…');
             chip.append(status);
+        } else if (libraryId) {
+            chip.attr('aria-label', 'Open ' + displayName + ' excerpt');
+            chip.on('click keypress', function (event) {
+                if (event.type === 'keypress' && event.key !== 'Enter' && event.key !== ' ') {
+                    return;
+                }
+                event.preventDefault();
+                openLibraryExcerpt(libraryId, chip);
+            });
         } else if (docId) {
             if (isImage && docContent) {
                 chip.attr('aria-label', 'Open ' + docName + ' image preview');

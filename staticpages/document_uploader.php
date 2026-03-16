@@ -105,13 +105,21 @@ function old_defunct_openUploadModal() {
   if (window.selectedWorkflow && window.selectedWorkflow.config) {
     console.log("Found selectedWorkflow.config:", window.selectedWorkflow.config);
     
-    // Set the maximum number of uploads.
-    if (window.selectedWorkflow.config["single-text-fileupload"]) {
+    const workflowConfig = window.selectedWorkflow.config;
+    const uploadQuantityRaw = workflowConfig["upload-quantity"];
+    const uploadQuantity = Number.parseInt(uploadQuantityRaw, 10);
+
+    // Preferred config key: upload-quantity.
+    // Keep backward compatibility with legacy flags.
+    if (Number.isInteger(uploadQuantity) && uploadQuantity > 0) {
+      maxUploads = uploadQuantity;
+      console.log("maxUploads set from 'upload-quantity' =", maxUploads);
+    } else if (workflowConfig["single-text-fileupload"]) {
       maxUploads = 1;
-      console.log("maxUploads set to 1 based on 'single-text-fileupload'");
-    } else if (window.selectedWorkflow.config["three-fileupload"]) {
+      console.log("maxUploads set to 1 based on legacy 'single-text-fileupload'");
+    } else if (workflowConfig["three-fileupload"]) {
       maxUploads = 3;
-      console.log("maxUploads set to 3 based on 'three-fileupload'");
+      console.log("maxUploads set to 3 based on legacy 'three-fileupload'");
     } else {
       maxUploads = defaultMaxUploads;
       console.log("No specific file upload limit found; using default maxUploads =", defaultMaxUploads);
@@ -128,7 +136,8 @@ function old_defunct_openUploadModal() {
     
     // Update the instruction message if provided.
     if (window.selectedWorkflow.config["modal-upload-instruction"]) {
-      document.getElementById('uploadModalMessage').textContent = window.selectedWorkflow.config["modal-upload-instruction"];
+      // Allow stored HTML (e.g., <br>, <b>) to render in the modal.
+      document.getElementById('uploadModalMessage').innerHTML = window.selectedWorkflow.config["modal-upload-instruction"];
       console.log("Updated modal instruction to:", window.selectedWorkflow.config["modal-upload-instruction"]);
     } else {
       const remaining = maxUploads - window.documentsLength;
@@ -221,6 +230,13 @@ function handleFiles(files) {
   let fileArray = Array.from(files);
   console.log("handleFiles() triggered. Incoming files:", fileArray);
   console.log("Current documentsLength:", window.documentsLength);
+  console.log("handleFiles upload-limit debug:", {
+    selectedWorkflowConfig: (window.selectedWorkflow && window.selectedWorkflow.config) ? window.selectedWorkflow.config : null,
+    maxUploads: maxUploads,
+    currentDocumentsLength: window.documentsLength,
+    currentlySelectedUploads: uploadedFiles.length,
+    incomingFiles: fileArray.length
+  });
   
   const newTotal = window.documentsLength + uploadedFiles.length + fileArray.length;
   console.log("Calculated newTotal =", newTotal, "and maxUploads =", maxUploads);

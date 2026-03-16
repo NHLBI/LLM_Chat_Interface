@@ -129,6 +129,77 @@ CREATE TABLE `exchange_document` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `library`
+--
+
+DROP TABLE IF EXISTS `library`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `library` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL,
+  `description` text DEFAULT NULL,
+  `type` varchar(124) DEFAULT NULL,
+  `content` longtext NOT NULL,
+  `library_token_length` int(11) NOT NULL DEFAULT 0,
+  `full_text_available` tinyint(1) NOT NULL DEFAULT 0,
+  `source` varchar(24) DEFAULT NULL,
+  `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  `enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `ready` tinyint(1) NOT NULL DEFAULT 0,
+  `created_by` varchar(255) DEFAULT NULL,
+  `timestamp` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `date_created` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_library_deleted_enabled` (`deleted`,`enabled`),
+  KEY `idx_library_ready` (`ready`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `library_chat`
+--
+
+DROP TABLE IF EXISTS `library_chat`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `library_chat` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `chat_id` varchar(32) NOT NULL,
+  `library_id` int(11) NOT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `selected_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_library_chat` (`chat_id`,`library_id`),
+  KEY `idx_library_chat_chat` (`chat_id`),
+  KEY `idx_library_chat_library` (`library_id`),
+  CONSTRAINT `fk_library_chat_chat` FOREIGN KEY (`chat_id`) REFERENCES `chat` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_library_chat_library` FOREIGN KEY (`library_id`) REFERENCES `library` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `exchange_library`
+--
+
+DROP TABLE IF EXISTS `exchange_library`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `exchange_library` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `exchange_id` int(11) NOT NULL,
+  `library_id` int(11) NOT NULL,
+  `was_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_exchange_library` (`exchange_id`,`library_id`),
+  KEY `idx_exchange_library_exchange` (`exchange_id`),
+  KEY `idx_exchange_library_library` (`library_id`),
+  CONSTRAINT `fk_exchange_library_exchange` FOREIGN KEY (`exchange_id`) REFERENCES `exchange` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_exchange_library_library` FOREIGN KEY (`library_id`) REFERENCES `library` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `rag_index`
 --
 

@@ -234,6 +234,7 @@ $rag_mode_default = isset($_SESSION['rag_mode']) && $_SESSION['rag_mode'] === 'd
             <?php require_once 'staticpages/disclaimer_popup.php'; ?>                                                                                        
             <?php require_once 'staticpages/model_text.php'; ?> 
             <?php require_once 'staticpages/document_uploader.php'; ?> 
+            <?php require_once 'staticpages/library_selector.php'; ?> 
             <?php require_once 'staticpages/canned_modal.php'; ?> 
             <?php require_once 'staticpages/document_excerpt_modal.php'; ?> 
             <?php require_once 'staticpages/image_preview_modal.php'; ?> 
@@ -284,6 +285,16 @@ $rag_mode_default = isset($_SESSION['rag_mode']) && $_SESSION['rag_mode'] === 'd
            alt="Upload Document" 
            title="Document types accepted: PDF, Word, PPT, text, markdown, images, etc." 
            style="height: 24px; transform: rotate(45deg);">
+    </button>
+
+    <button type="button" class="upload-button"
+            onclick="openLibraryModal()"
+            aria-label="Select Library"
+            style="background: none; border: none; cursor: pointer; margin-right: 50px;">
+      <img src="images/library.icon.svg"
+           alt="Select Library"
+           title="Select from available shared libraries"
+           style="height: 24px;">
     </button>
 
 <?php } ?>
@@ -453,6 +464,7 @@ $rag_mode_default = isset($_SESSION['rag_mode']) && $_SESSION['rag_mode'] === 'd
 <script src="js/manage_chats.js?v=<?php echo $asset_version; ?>"></script>
 <script src="js/popup.js?v=<?php echo $asset_version; ?>"></script>
 <script src="js/ui.js?v=<?php echo $asset_version; ?>"></script>
+<script src="js/library-selector.js?v=<?php echo $asset_version; ?>"></script>
 <script src="js/listeners.js?v=<?php echo $asset_version; ?>"></script>
 <script src="js/chat-base.js?v=<?php echo $asset_version; ?>"></script>
 <script src="js/chat-docs.js?v=<?php echo $asset_version; ?>"></script>

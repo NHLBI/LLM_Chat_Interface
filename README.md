@@ -164,6 +164,25 @@ The repository includes several repeatable checks that should run before deployi
   - `--keep` to retain the queued document and generated vectors for inspection.
 - The script exercises the worker loop, verifies `rag_index.ready = 1`, and cleans up temporary rows unless `--keep` is provided.
 
+### Libraries CLI quickstart
+
+Use this flow when you manage shared libraries from CLI (current recommended path).
+
+1. Ensure a library row exists in `library` (for example with `name`, `prompt`, `content`, `enabled=1`).
+2. Backfill exact token count for the library content:
+   - `php scripts/backfill_library_tokens.php --id=<library_id>`
+3. Ingest that library into Qdrant:
+   - `./rag310/bin/python3 scripts/ingest_library_qdrant.py --library-id=<library_id> --json`
+4. Verify DB state:
+   - `library.library_token_length` is populated.
+   - `rag_library_index.ready = 1` and `chunk_count > 0` for that `library_id`.
+
+Optional:
+- Backfill all missing library token counts: `php scripts/backfill_library_tokens.php`
+- Ingest all libraries: `./rag310/bin/python3 scripts/ingest_library_qdrant.py --json`
+
+Note: library vectors can be indexed now, but standard retrieval remains document/chat-filter driven until library-aware retrieval filters are fully wired.
+
 ### Qdrant snapshot export (collection backup/migration)
 
 Use Qdrant collection snapshots to migrate vectors without exposing the service externally.

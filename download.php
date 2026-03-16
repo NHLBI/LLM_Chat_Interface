@@ -8,6 +8,15 @@
  *  Usage:  download.php?f=<basename-from-chat>
  *****************************************************************/
 
+require_once __DIR__ . '/session_init.php';
+require_once __DIR__ . '/get_config.php';
+require_once __DIR__ . '/inc/login-session.inc.php';
+
+if (empty($_SESSION['user_data']['userid']) || empty($_SESSION['authorized'])) {
+    http_response_code(401);
+    exit('Authentication required.');
+}
+
 /* -------------------------------------------------------------
  * Secure download proxy for /doc_gen/full files
  *   ?f=<opaque-local-name>&name=<pretty name shown to user>
@@ -34,4 +43,3 @@ header('Content-Disposition: attachment; filename="' .
        addslashes($pretty) . '"');
 readfile($path);
 exit;
-

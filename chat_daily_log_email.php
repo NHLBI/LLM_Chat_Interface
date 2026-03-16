@@ -104,7 +104,7 @@ LEFT JOIN exchange e ON c.id = e.chat_id
 LEFT JOIN workflow_exchange we ON e.id = we.exchange_id
 LEFT JOIN workflow w ON w.id = we.workflow_id
 WHERE w.id IS NOT NULL
-GROUP BY DATE(e.timestamp), w.id
+GROUP BY DATE(e.timestamp), e.user, w.id
 ORDER BY chat_date, w.id
 ";
 

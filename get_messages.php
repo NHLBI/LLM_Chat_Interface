@@ -14,7 +14,7 @@ if (!$chat_id) {
 }
 
 // Example usage
-if (!update_last_viewed($chat_id)) {
+if (!update_last_viewed($chat_id, $user)) {
     error_log("Failed to update last viewed time for chat ID: $chat_id", 0);
 }
 

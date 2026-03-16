@@ -57,10 +57,46 @@ if (isset($_GET['code'])) {
         curl_close($ch);
 
         $_SESSION['user_data'] = $userinfoData;
+        #echo '<pre>';print_r($userinfoData);die('</pre>');
 
-        #$_SESSION['authorized'] = true;
-        #/*
-        if (authorize($userinfoData['preferred_username'])) {
+        // Normalize the login identity across common OIDC claims (Azure often uses upn or email).
+        $candidates = [
+            $userinfoData['preferred_username'] ?? null,
+            $userinfoData['upn'] ?? null,
+            $userinfoData['email'] ?? null,
+            $userinfoData['unique_name'] ?? null,
+            $userinfoData['sub'] ?? null,
+        ];
+        $loginUser = '';
+        foreach ($candidates as $candidate) {
+            if (empty($candidate)) {
+                continue;
+            }
+            if (strpos($candidate, '@') !== false) {
+                $loginUser = $candidate;
+                break;
+            }
+            if ($loginUser === '') {
+                $loginUser = $candidate;
+            }
+        }
+
+        // Ensure the app-required user id exists in session.
+        if (empty($_SESSION['user_data']['userid']) && $loginUser !== '') {
+            $_SESSION['user_data']['userid'] = preg_replace('/@.*/', '', $loginUser);
+        }
+
+        $debugAuth = !empty($_GET['debug']) && $_GET['debug'] === '1';
+        if ($debugAuth) {
+            echo "<pre>";
+            echo "OIDC userinfo payload:\n";
+            print_r($userinfoData);
+            echo "\nSelected loginUser: " . htmlspecialchars($loginUser) . "\n";
+            echo "Session userid: " . htmlspecialchars($_SESSION['user_data']['userid'] ?? '') . "\n";
+            echo "</pre>";
+        }
+
+        if (authorize($loginUser)) {
             $_SESSION['authorized'] = true;
         } else {
             $_SESSION['authorized'] = false;
@@ -74,4 +110,3 @@ if (isset($_GET['code'])) {
         die('Failed fetching tokens from main authority');
     }
 }
-

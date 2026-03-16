@@ -269,7 +269,15 @@ document.addEventListener('DOMContentLoaded', function() {
         const descArray = configDescriptionRaw.split(',');
         for (let i = 0; i < labelsArray.length; i++) {
           let key = labelsArray[i].trim();
-          let value = descArray[i] ? descArray[i].trim() : "";
+          let value = "";
+          if (descArray[i]) {
+            try {
+              value = atob(descArray[i].trim());
+            } catch (e) {
+              console.warn("Invalid base64 config description; using raw value.");
+              value = descArray[i].trim();
+            }
+          }
           workflowConfig[key] = value;
         }
       }
@@ -368,6 +376,12 @@ document.addEventListener('click', function(event) {
     return;
   }
 
+  var libraryModal = document.getElementById('libraryModal');
+  if (libraryModal && libraryModal.style.display !== 'none' && event.target === libraryModal) {
+    cancelLibraryModal();
+    return;
+  }
+
   var workflowModal = document.querySelector('.cannedModalWindow');
   if (workflowModal && workflowModal.classList.contains('show') && event.target === workflowModal) {
     cancelCannedModal();
@@ -381,26 +395,33 @@ function openUploadModal() {
   console.log("ui.js - openUploadModal() triggered");
   // First, decide on maxUploads based on workflow configuration
   if (window.selectedWorkflow && window.selectedWorkflow.config) {
-    // If the workflow config object contains a key "single-text-fileupload",
-    // then we assume that means only one file is allowed.
-    /*
-    if (window.selectedWorkflow.config["single-text-fileupload"]) {
+    const workflowConfig = window.selectedWorkflow.config;
+    const uploadQuantityRaw = workflowConfig["upload-quantity"];
+    const uploadQuantity = Number.parseInt(uploadQuantityRaw, 10);
+    console.log("Upload limit debug:", {
+      uploadQuantityRaw: uploadQuantityRaw,
+      uploadQuantityParsed: uploadQuantity,
+      hasSingleTextFileupload: !!workflowConfig["single-text-fileupload"],
+      hasThreeFileupload: !!workflowConfig["three-fileupload"],
+      workflowConfig: workflowConfig
+    });
+
+    // Preferred config key: upload-quantity.
+    // Keep backward compatibility with legacy flags.
+    if (Number.isInteger(uploadQuantity) && uploadQuantity > 0) {
+      maxUploads = uploadQuantity;
+      console.log("maxUploads set from 'upload-quantity' =", maxUploads);
+    } else if (workflowConfig["single-text-fileupload"]) {
       maxUploads = 1;
-    } else {
-      maxUploads = defaultMaxUploads;
-    }
-    */
-    // Set the maximum number of uploads.
-    if (window.selectedWorkflow.config["single-text-fileupload"]) {
-      maxUploads = 1;
-      console.log("maxUploads set to 1 based on 'single-text-fileupload'");
-    } else if (window.selectedWorkflow.config["three-fileupload"]) {
+      console.log("maxUploads set to 1 based on legacy 'single-text-fileupload'");
+    } else if (workflowConfig["three-fileupload"]) {
       maxUploads = 3;
-      console.log("maxUploads set to 3 based on 'three-fileupload'");
+      console.log("maxUploads set to 3 based on legacy 'three-fileupload'");
     } else {
       maxUploads = defaultMaxUploads;
       console.log("No specific file upload limit found; using default maxUploads =", defaultMaxUploads);
     }
+    console.log("Upload limit selected branch result: maxUploads =", maxUploads);
     
     // Update the modal title if a custom title is provided.
     if (window.selectedWorkflow.config["modal-upload-title"]) {
@@ -411,7 +432,8 @@ function openUploadModal() {
     
     // Update the instruction message if available.
     if (window.selectedWorkflow.config["modal-upload-instruction"]) {
-      document.getElementById('uploadModalMessage').textContent = window.selectedWorkflow.config["modal-upload-instruction"];
+      // Allow stored HTML (e.g., <br>, <b>) to render in the modal.
+      document.getElementById('uploadModalMessage').innerHTML = window.selectedWorkflow.config["modal-upload-instruction"];
     } else {
       const remaining = maxUploads - (window.documentsLength || 0);
       document.getElementById('uploadModalMessage').textContent = remaining === 1 

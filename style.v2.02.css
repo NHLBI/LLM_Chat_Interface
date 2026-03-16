@@ -724,6 +724,59 @@ code {
     margin-left: 4px;
 }
 
+.library-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.library-picker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border: 1px solid #dbe2ea;
+    border-radius: 6px;
+    padding: 10px 12px;
+    background: #f8fafc;
+}
+
+.library-picker-meta {
+    min-width: 0;
+}
+
+.library-picker-name {
+    font-weight: 600;
+    color: #1e293b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.library-picker-detail {
+    font-size: 0.82rem;
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.library-picker-action {
+    border: 1px solid #2563eb;
+    background: #2563eb;
+    color: #fff;
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
+.library-picker-action[disabled] {
+    opacity: 0.65;
+    cursor: default;
+}
+
 .message-attachment--loading {
     opacity: 0.5;
     cursor: wait;

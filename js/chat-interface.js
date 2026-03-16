@@ -593,7 +593,7 @@ function collectCurrentPromptDocuments() {
     window.chatDocumentsByChatId = window.chatDocumentsByChatId || {};
     var map = window.chatDocumentsByChatId[chatId] || {};
 
-    var docItems = $('#doclist-' + chatId + ' .document-item');
+    var docItems = $('#doclist-' + chatId + ' .document-item').not('.library-item');
     var snapshot = [];
 
     if (docItems && docItems.length) {
@@ -639,6 +639,60 @@ function collectCurrentPromptDocuments() {
         });
     }
 
+    window.chatLibrariesByChatId = window.chatLibrariesByChatId || {};
+    var libraryMap = window.chatLibrariesByChatId[chatId] || {};
+    var libraryItems = $('#doclist-' + chatId + ' .library-item');
+
+    if (libraryItems && libraryItems.length) {
+        libraryItems.each(function () {
+            var $item = $(this);
+            var libIdAttr = $item.attr('data-library-id');
+            var libraryId = parseInt(libIdAttr || '0', 10);
+            if (!Number.isFinite(libraryId) || libraryId <= 0) {
+                return;
+            }
+
+            var entry = libraryMap[libraryId];
+            if (!entry && typeof window.extractLibraryMetadataFromElement === 'function') {
+                entry = window.extractLibraryMetadataFromElement($item);
+                if (entry) {
+                    libraryMap[libraryId] = entry;
+                }
+            }
+            if (!entry) {
+                return;
+            }
+            var clone = Object.assign({}, entry);
+            clone.attachment_kind = 'library';
+            clone.library_id = libraryId;
+            clone.document_id = null;
+            clone.document_source = 'library';
+            clone.source = 'library';
+            clone.was_enabled = entry.enabled === false ? false : true;
+            clone.enabled = clone.was_enabled;
+            snapshot.push(clone);
+        });
+        window.chatLibrariesByChatId[chatId] = libraryMap;
+    } else if (libraryMap && Object.keys(libraryMap).length) {
+        Object.keys(libraryMap).sort(function (a, b) {
+            return parseInt(a, 10) - parseInt(b, 10);
+        }).forEach(function (key) {
+            var entry = libraryMap[key];
+            if (!entry) {
+                return;
+            }
+            var clone = Object.assign({}, entry);
+            clone.attachment_kind = 'library';
+            clone.library_id = parseInt(key, 10);
+            clone.document_id = null;
+            clone.document_source = 'library';
+            clone.source = 'library';
+            clone.was_enabled = entry.enabled === false ? false : true;
+            clone.enabled = clone.was_enabled;
+            snapshot.push(clone);
+        });
+    }
+
     return snapshot;
 }
 
@@ -667,7 +721,11 @@ function hasRagReadyDocuments(chatId) {
 
 function hasAnyNonImageDocuments(targetChatId) {
     var docs = window.chatDocumentsByChatId && (window.chatDocumentsByChatId[targetChatId || chatId] || null);
+    var libs = window.chatLibrariesByChatId && (window.chatLibrariesByChatId[targetChatId || chatId] || null);
     if (!docs) {
+        if (libs && Object.keys(libs).length) {
+            return true;
+        }
         return false;
     }
     var keys = Object.keys(docs);
@@ -689,6 +747,24 @@ function hasAnyNonImageDocuments(targetChatId) {
             continue;
         }
         return true;
+    }
+    if (libs && Object.keys(libs).length) {
+        var libKeys = Object.keys(libs);
+        for (var j = 0; j < libKeys.length; j++) {
+            var lib = libs[libKeys[j]];
+            if (!lib) {
+                continue;
+            }
+            var libDeleted = lib.document_deleted === true || lib.document_deleted === 1 || lib.document_deleted === '1';
+            if (libDeleted) {
+                continue;
+            }
+            var libEnabled = !(lib.enabled === false || lib.enabled === 0 || lib.enabled === '0');
+            if (!libEnabled) {
+                continue;
+            }
+            return true;
+        }
     }
     return false;
 }
@@ -762,6 +838,31 @@ function getEnabledDocumentTokens(targetChatId) {
             total += tokensRaw;
         }
     });
+
+    var libs = window.chatLibrariesByChatId && window.chatLibrariesByChatId[targetChatId || chatId];
+    if (libs) {
+        Object.keys(libs).forEach(function (key) {
+            var lib = libs[key];
+            if (!lib || typeof lib !== 'object') {
+                return;
+            }
+            var isDeleted = lib.document_deleted === true || lib.document_deleted === 1 || lib.document_deleted === '1';
+            if (isDeleted) {
+                return;
+            }
+            var enabled = !(lib.enabled === false || lib.enabled === 0 || lib.enabled === '0');
+            if (!enabled) {
+                return;
+            }
+            var tokensRaw = lib.document_token_length;
+            if (!Number.isFinite(tokensRaw)) {
+                tokensRaw = parseInt(tokensRaw, 10);
+            }
+            if (Number.isFinite(tokensRaw) && tokensRaw > 0) {
+                total += tokensRaw;
+            }
+        });
+    }
 
     return total;
 }
@@ -1333,8 +1434,23 @@ function displayMessages(chatMessages) {
             }
         }
 
-        if (message.document) {
-            renderMessageAttachments(userMessageElement, message.document);
+        var attachmentPayload = [];
+        if (message.document && typeof message.document === 'object') {
+            Object.keys(message.document).forEach(function (key) {
+                if (message.document[key]) {
+                    attachmentPayload.push(message.document[key]);
+                }
+            });
+        }
+        if (message.library && typeof message.library === 'object') {
+            Object.keys(message.library).forEach(function (key) {
+                if (message.library[key]) {
+                    attachmentPayload.push(message.library[key]);
+                }
+            });
+        }
+        if (attachmentPayload.length) {
+            renderMessageAttachments(userMessageElement, attachmentPayload);
         }
     });
 

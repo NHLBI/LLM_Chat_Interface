@@ -645,7 +645,7 @@ function get_gpt_response($message, $chat_id, $user, $deployment, $custom_config
         $arr = get_workflow_thread($message, $chat_id, $user, $active_config, $custom_config);
         $active_config = $arr[0];
         $msg = $arr[1];
-        #die("THIS IS THE WORKFLOW OUTPUT - + +++++++ + " . print_r($arr,1)." ---- \n");
+        #die("THIS IS THE Final WORKFLOW OUTPUT - + +++++++ + " . print_r($arr,1)." ---- \n");
         
     } else {
         return process_api_response('There was an error processing your post. Please contact support.', $active_config, $chat_id, $message, $msg);
@@ -1174,6 +1174,7 @@ function handle_chat_request($message, $chat_id, $user, $active_config, array $c
 
     // 2) gather document inventory
     $docs = get_chat_documents($user, $chat_id);
+    $libraries = get_chat_libraries($user, $chat_id);
     $ragFullDocMode = false;
 
     $systemTokens = estimate_messages_tokens($system_message);
@@ -1234,6 +1235,23 @@ function handle_chat_request($message, $chat_id, $user, $active_config, array $c
         $documentStates[$docIdMeta] = $docEnabledMeta;
     }
     $_SESSION['last_document_snapshot'] = $documentStates;
+
+    $libraryStates = [];
+    foreach ($libraries as $libraryMeta) {
+        $libraryIdMeta = (int)($libraryMeta['library_id'] ?? 0);
+        if ($libraryIdMeta <= 0) {
+            continue;
+        }
+        $libraryEnabledMeta = true;
+        if (isset($libraryMeta['library_enabled'])) {
+            $libraryEnabledMeta = (int)$libraryMeta['library_enabled'] === 1 || $libraryMeta['library_enabled'] === true;
+        } elseif (isset($libraryMeta['enabled'])) {
+            $libraryEnabledMeta = (int)$libraryMeta['enabled'] === 1 || $libraryMeta['enabled'] === true;
+        }
+        $libraryStates[$libraryIdMeta] = $libraryEnabledMeta;
+    }
+    $_SESSION['last_library_snapshot'] = $libraryStates;
+
     $promptDocumentsForClient = [];
     $imageAttachments = [];
 
@@ -1452,6 +1470,85 @@ function handle_chat_request($message, $chat_id, $user, $active_config, array $c
     }
 
     $docsNeedingRag = array_values(array_unique(array_filter($docsNeedingRag)));
+
+    foreach ($libraries as $library) {
+        $libraryId = (int)($library['library_id'] ?? 0);
+        if ($libraryId <= 0) {
+            continue;
+        }
+        $libraryName = (string)($library['document_name'] ?? $library['library_name'] ?? ('Library ' . $libraryId));
+        $libraryType = (string)($library['document_type'] ?? $library['library_type'] ?? '');
+        $librarySource = strtolower((string)($library['document_source'] ?? $library['library_source'] ?? 'library'));
+        $libraryPrompt = trim((string)($library['library_prompt'] ?? $library['prompt'] ?? ''));
+        if ($librarySource === '') {
+            $librarySource = 'library';
+        }
+        $libraryReady = !empty($library['document_ready']) || !empty($library['library_ready']);
+        $libraryContent = (string)($library['document_content'] ?? $library['library_content'] ?? '');
+        $libraryTokens = (int)($library['document_token_length'] ?? $library['library_token_length'] ?? 0);
+        if ($libraryTokens <= 0 && $libraryContent !== '') {
+            $libraryTokens = estimate_tokens($libraryContent);
+        }
+        $libraryEnabled = $libraryStates[$libraryId] ?? true;
+
+        $promptDocumentsForClient[] = [
+            'attachment_kind'              => 'library',
+            'library_id'                   => $libraryId,
+            'document_id'                  => null,
+            'document_name'                => $libraryName,
+            'document_type'                => $libraryType,
+            'document_source'              => $librarySource,
+            'source'                       => $librarySource,
+            'document_ready'               => $libraryReady ? 1 : 0,
+            'document_token_length'        => $libraryTokens,
+            'document_deleted'             => 0,
+            'document_full_text_available' => isset($library['full_text_available']) ? (int)$library['full_text_available'] : 0,
+            'enabled'                      => (bool)$libraryEnabled,
+            'was_enabled'                  => (bool)$libraryEnabled,
+            'library_prompt'               => $libraryPrompt,
+        ];
+
+        if (!$libraryEnabled || $libraryContent === '') {
+            continue;
+        }
+
+        $header = "Library: {$libraryName}";
+        $libraryBlock = $header . "\n";
+        if ($libraryPrompt !== '') {
+            $libraryBlock .= "Library prompt: {$libraryPrompt}\n";
+        }
+        $libraryBlock .= $libraryContent;
+
+        $headerTokens = estimate_tokens($header . "\n");
+        $promptTokens = ($libraryPrompt !== '') ? estimate_tokens("Library prompt: {$libraryPrompt}\n") : 0;
+        $totalNeeded = $headerTokens + $promptTokens + $libraryTokens;
+
+        if ($docTokenBudget >= $totalNeeded) {
+            $document_messages[] = [
+                'role' => 'system',
+                'content' => $libraryBlock
+            ];
+            $docTokenBudget = max(0, $docTokenBudget - $totalNeeded);
+            continue;
+        }
+
+        $availableForBody = max(0, $docTokenBudget - $headerTokens - $promptTokens);
+        if ($availableForBody > 0) {
+            $clip = truncate_document_for_budget($libraryContent, $availableForBody, $libraryTokens);
+            if ($clip['text'] !== '') {
+                $clipBlock = $header . "\n";
+                if ($libraryPrompt !== '') {
+                    $clipBlock .= "Library prompt: {$libraryPrompt}\n";
+                }
+                $clipBlock .= $clip['text'];
+                $document_messages[] = [
+                    'role' => 'system',
+                    'content' => $clipBlock
+                ];
+                $docTokenBudget = max(0, $docTokenBudget - ($headerTokens + $promptTokens + (int)$clip['tokens']));
+            }
+        }
+    }
 
     $_SESSION['last_document_strategy'] = [
         'initial_budget'  => $initialDocBudget,
